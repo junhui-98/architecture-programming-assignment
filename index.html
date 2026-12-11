@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>차압·차압유량조절밸브 선정</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#eef2f4;--card:#fff;--ink:#14262e;--sub:#586b74;--line:#cdd8dd;--sup:#c8352b;--ret:#1d63b8;--ok:#17724a;--warn:#8a5a00;--bad:#b3261e}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f191e;--card:#17242b;--ink:#e3ecef;--sub:#9db0b9;--line:#31434c;--sup:#ff7a6e;--ret:#6fb0ff;--ok:#62d3a0;--warn:#efc15a;--bad:#ff8a80}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 'IBM Plex Sans KR',system-ui,sans-serif;padding:16px}
+h1{font-size:20px;margin:0 0 12px;border-bottom:4px solid var(--sup);box-shadow:0 4px 0 var(--ret);padding-bottom:8px}
+h2{font-size:15px;margin:0 0 10px}
+main{display:grid;grid-template-columns:minmax(280px,420px) 1fr;gap:12px}
+@media(max-width:800px){main{grid-template-columns:1fr}}
+section{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px;margin-bottom:12px;min-width:0}
+.f{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+label{display:block;font-size:12px;color:var(--sub)}
+.w{grid-column:1/-1}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:4px;padding:6px 8px;width:100%}
+button{width:auto;cursor:pointer}
+button.p{background:var(--ink);color:var(--card)}
+:focus-visible{outline:2px solid var(--ret)}
+.big{font-size:30px;font-weight:700}
+.b{display:inline-block;border:1px solid;border-radius:4px;padding:1px 8px;margin:2px;font-size:12px}
+.bad{color:var(--bad)}.warn{color:var(--warn)}.ok{color:var(--ok)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:12px;white-space:nowrap}
+th,td{border-bottom:1px solid var(--line);padding:5px 8px;text-align:left}
+dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:10px 0}
+dt{color:var(--sub)}dd{margin:0}
+svg{max-width:360px;width:100%;display:block}
+svg text{fill:var(--ink);font-size:12px}
+</style>
+</head>
+<body>
+<h1>차압·차압유량조절밸브 선정 (삼양발브)</h1>
+<main>
+<div>
+<section>
+<h2>선정 조건</h2>
+<div class="f" id="form">
+<label class="w">태그명 / 위치<input id="tag" value="DPV-01 / B2 기계실"></label>
+<label>밸브 구분<select id="kind"><option value="auto">자동선택</option><option value="dp">차압조절밸브</option><option value="pd">차압유량조절밸브</option></select></label>
+<label>유체<select id="fluid"><option value="chw">냉수</option><option value="hw">온수</option><option value="dh">중온수 (지역난방)</option><option value="br">브라인</option></select></label>
+<label>유체 온도 ℃<input id="temp" type="number" value="7"></label>
+<label>비중 (브라인만)<input id="sg" type="number" step="0.01" value="1.05"></label>
+<label>설계 유량<input id="q" type="number" value="50"></label>
+<label>유량 단위<select id="qu"><option value="m3h">m³/h</option><option value="lpm">LPM</option><option value="ton">ton/h</option></select></label>
+<label>압력 입력 방식<select id="mode"><option value="p">공급·환수 압력</option><option value="d">차압 직접 입력</option></select></label>
+<label>압력 단위<select id="pu"><option value="MPa">MPa</option><option value="kPa">kPa</option><option value="bar">bar</option><option value="kgf">kgf/cm²</option></select></label>
+<label>공급(입구) 압력<input id="p1" type="number" step="any" value="0.4"></label>
+<label>환수(출구) 압력<input id="p2" type="number" step="any" value="0.35"></label>
+<label>가용 차압 (직접 입력)<input id="dp" type="number" step="any"></label>
+<label>최고 사용압력 (직접 입력)<input id="pmax" type="number" step="any"></label>
+<label>설정(유지) 차압<input id="set" type="number" step="any" placeholder="차압밸브는 비우면 ΔP"></label>
+<label>Cv 여유율<input id="m" type="number" step="0.05" value="1.25"></label>
+<div class="w"><button class="p" id="add">일람표에 추가</button> <button id="cancel" hidden>수정 취소</button></div>
+</div>
+</section>
+</div>
+<div>
+<section aria-live="polite"><h2>계산 결과</h2><div id="out"></div></section>
+</div>
+</main>
+<section>
+<h2>장비일람표</h2>
+<p><button id="csv">CSV 내보내기</button> <button id="copy">CSV 복사</button> <span id="msg" role="status"></span></p>
+<div class="scroll"><table id="list"></table></div>
+</section>
+<section>
+<details><summary>카탈로그 데이터와 검증 상태</summary><div class="scroll"><table id="db"></table></div>
+<p>쪽수는 카탈로그 인쇄 쪽 기준입니다. 여유율 1.25, 정격 Cv 대비 20% 미만 과대·80% 초과 여유부족, 자동선택 기준은 카탈로그에 없는 앱의 설계 가정입니다.</p></details>
+</section>
+<script>
+const $=id=>document.getElementById(id);
+const CV={25:8,32:12.5,40:18,50:43,65:64,80:84,100:152,125:200,150:288};
+// verified:false = 카탈로그에 없거나 표기가 불명확해 제조사 확인이 필요한 항목
+const DB=[
+{model:'YDP-1F',type:'dp',pn:'10K',pmax:1.0,tmax:170,lo:0.05,hi:0.30,cv:CV,verified:true,note:'104쪽'},
+{model:'YDP-20F',type:'dp',pn:'20K',pmax:2.0,tmax:170,lo:0.05,hi:0.50,cv:CV,verified:false,note:'104쪽. 0.05~0.30 / 0.30~0.50의 형식·스프링 구분 확인'},
+{model:'YDF-2F',type:'pd',pn:'10K',pmax:1.0,tmax:120,lo:0.01,hi:0.12,cv:CV,verified:false,note:'100쪽. 표는 0.01~0.12, 하단 주석은 기본 0.02~0.15'},
+{model:'YDF-20F',type:'pd',pn:'20K',pmax:2.0,tmax:120,lo:0.15,hi:0.50,cv:CV,verified:true,note:'100쪽'},
+{model:'DR-08 고정식',type:'pd',pn:'10K',pmax:1.0,tmax:110,lo:0.016,hi:0.016,cv:{20:3.2,25:3.2},verified:true,note:'102쪽. 세대용'},
+{model:'DR-08 조절식',type:'pd',pn:'10K',pmax:1.0,tmax:110,lo:0.005,hi:0.03,cv:{20:3.2,25:3.2},verified:true,note:'102쪽. 세대용'}
+];
+// 200A: YDF 주문제작 표기만 있고 Cv 없음 → verified:false, 자동 선정에서 제외
+const PU={MPa:1,kPa:0.001,bar:0.1,kgf:0.0980665};
+const num=id=>$(id).value.trim()===''?null:Number($(id).value);
+const read=()=>Object.fromEntries([...$('form').querySelectorAll('input,select')].map(e=>[e.id,e.value]));
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const f=(v,d=3)=>v==null?'-':String(+v.toFixed(d));
+
+function calc(){
+ const u=PU[$('pu').value],P=id=>num(id)==null?null:num(id)*u,t=num('temp'),q0=num('q'),m=num('m'),fl=$('fluid').value,direct=$('mode').value==='d';
+ if(t==null||!(q0>0))return{err:'유체 온도와 0보다 큰 설계 유량을 입력하세요.'};
+ if(!(m>=1))return{err:'Cv 여유율은 1.0 이상으로 입력하세요.'};
+ if((fl!=='br'&&(t<0||t>180))||(fl==='br'&&t<-40))return{err:'이 앱의 액체 계산 범위를 벗어난 온도입니다. 유체 상태를 확인하세요.'};
+ // 물 밀도 근사식(앱 가정), 브라인은 입력 비중
+ const sg=fl==='br'?num('sg'):(1-(t+288.9414)/(508929.2*(t+68.12963))*(t-3.9863)**2);
+ if(!(sg>0))return{err:'브라인 비중을 입력하세요.'};
+ const qu=$('qu').value,q=qu==='lpm'?q0*0.06:qu==='ton'?q0/sg:q0;
+ const p1=direct?P('pmax'):P('p1'),p2=direct?null:P('p2');
+ const avail=direct?P('dp'):(p1==null||p2==null?null:p1-p2);
+ if(!(avail>0))return{err:'가용 차압이 0보다 커야 합니다. 압력 또는 차압을 확인하세요.'};
+ let set=P('set'),type=$('kind').value;
+ if(type==='auto')type=(fl==='dh'||(set!=null&&set<avail))?'pd':'dp';
+ if(type==='dp'&&set==null)set=avail;
+ if(!(set>0))return{err:'차압유량조절밸브는 설정(유지) 차압을 입력하세요.'};
+ const dpv=type==='dp'?avail:avail-set;
+ if(!(dpv>0))return{err:'설정 차압이 가용 차압 이상이라 밸브에 걸리는 차압이 없습니다.'};
+ const cv=1.156*q*Math.sqrt(sg/(dpv*10)),need=cv*m,pm=p1==null?null:Math.max(p1,p2??p1);
+ const cands=DB.filter(d=>d.type===type).map(d=>{
+  const sizes=Object.keys(d.cv).map(Number);
+  const size=sizes.find(s=>d.cv[s]>=need)??sizes.at(-1),rated=d.cv[size],ratio=cv/rated,w=[];
+  const add=(l,s)=>w.push([l,s]);
+  if(rated<need)add('bad',cv>rated?'용량 초과: 최대 Cv 부족':'여유율 미달: 최대 Cv 확인');
+  if(set<d.lo-1e-9||set>d.hi+1e-9)add('bad',`설정 차압 범위 이탈 (${d.lo}~${d.hi} MPa)`);
+  if(pm!=null&&pm>d.pmax)add('bad',`사용압력 초과 (${d.pmax} MPa)`);
+  if(t>d.tmax)add('bad',`온도 한계 초과 (${d.tmax}℃)`);
+  if(pm==null)add('warn','사용압력 미입력: 압력등급 미확인');
+  if(ratio<0.2)add('warn','과대 선정: 개도가 작아 헌팅 우려');
+  if(ratio>0.8)add('warn','정격 대비 80% 초과: 여유 부족');
+  if(!d.verified)add('warn','제조사 확인 필요 (verified: false)');
+  return{d,size,rated,ratio,w,bad:w.filter(x=>x[0]==='bad').length};
+ });
+ // 부적합이 적은 순 → DR-08은 소유량일 때 우선 → 작은 압력등급
+ const rank=c=>c.bad*100+(c.d.model.startsWith('DR')?(need<=3.2&&set<=0.03?0:50):1)+c.d.pmax/10;
+ cands.sort((a,b)=>rank(a)-rank(b));
+ return{q,sg,type,avail,set,dpv,cv,need,pm,t,best:cands[0],cands};
+}
+const badges=w=>w.length?w.map(([l,s])=>`<span class="b ${l}">${l==='bad'?'부적합':'주의'}: ${s}</span>`).join(''):'<span class="b ok">입력 조건 적합</span>';
+
+let cur,rows=[],edit=null;
+function render(){
+ cur=calc();
+ $('add').disabled=!!cur.err;
+ if(cur.err){$('out').innerHTML=`<p class="bad">${cur.err}</p>`;return}
+ const r=cur,b=r.best;
+ $('out').innerHTML=`<div class="big">${b.bad?'적합 모델 없음':esc(b.d.model)+' '+b.size+'A'}</div>
+ ${b.bad?`<p>가장 가까운 후보: ${b.d.model} ${b.size}A</p>`:''}${badges(b.w)}
+ <svg viewBox="0 0 360 110" role="img" aria-label="공급과 환수 배관, 밸브 차압">
+ <path d="M10 20H350" stroke="var(--sup)" stroke-width="5"/><path d="M10 90H350" stroke="var(--ret)" stroke-width="5"/>
+ <path d="M180 20V90" stroke="var(--sub)" stroke-width="3"/><path d="M168 43H192L168 67H192Z" fill="var(--card)" stroke="var(--ink)" stroke-width="2"/>
+ <text x="10" y="40">공급</text><text x="10" y="80">환수</text><text x="200" y="52">밸브 ΔP ${f(r.dpv)} MPa</text><text x="200" y="70">설정 ${f(r.set)} MPa</text></svg>
+ <dl><dt>밸브 구분</dt><dd>${r.type==='dp'?'차압조절밸브 (바이패스)':'차압유량조절밸브 (주관 직렬, 개략도는 차압 표시용)'}</dd>
+ <dt>환산 유량</dt><dd>${f(r.q,2)} m³/h (비중 ${f(r.sg)})</dd>
+ <dt>가용 / 밸브 ΔP</dt><dd>${f(r.avail,4)} / ${f(r.dpv,4)} MPa</dd>
+ <dt>계산 Cv / 요구 Cv</dt><dd>${f(r.cv,1)} / ${f(r.need,1)}</dd>
+ <dt>정격 Cv / 사용률</dt><dd>${b.rated} / ${f(b.ratio*100,0)}%</dd>
+ <dt>계산식</dt><dd>Cv = 1.156 × Q × √(비중 / ΔP[bar])</dd></dl>
+ <div class="scroll"><table><tr><th>후보</th><th>호칭</th><th>부적합</th></tr>${r.cands.map(c=>`<tr><td>${c.d.model} (${c.d.pn})</td><td>${c.size}A</td><td>${c.bad}</td></tr>`).join('')}</table></div>`;
+}
+const HEAD=['태그/위치','구분','모델','호칭(A)','유량(m³/h)','온도(℃)','밸브ΔP(MPa)','설정차압(MPa)','요구Cv','정격Cv','판정','경고'];
+const line=({v,r})=>[v.tag,r.type==='dp'?'차압':'차압유량',r.best.d.model,r.best.size,f(r.q,2),r.t,f(r.dpv,4),f(r.set,4),f(r.need,1),r.best.rated,r.best.bad?'부적합':r.best.w.length?'확인필요':'적합',r.best.w.map(x=>x[1]).join(' / ')];
+function table(){
+ $('list').innerHTML=rows.length?`<tr>${HEAD.map(h=>`<th>${h}</th>`).join('')}<th></th></tr>`+rows.map((x,i)=>`<tr>${line(x).map(c=>`<td>${esc(c)}</td>`).join('')}<td><button data-e="${i}">수정</button> <button data-d="${i}">삭제</button></td></tr>`).join(''):'<tr><td>선정 결과를 "일람표에 추가"하면 여기서 비교할 수 있습니다.</td></tr>';
+ $('csv').disabled=$('copy').disabled=!rows.length;
+}
+// 수식 주입 방지를 위해 = + - @ 로 시작하는 문자는 ' 처리
+const csv=()=>[HEAD,...rows.map(line)].map(a=>a.map(c=>{let s=String(c);if(typeof c==='string'&&/^[=+\-@]/.test(s)&&s!=='-')s="'"+s;return'"'+s.replace(/"/g,'""')+'"'}).join(',')).join('\r\n');
+function done(){edit=null;$('add').textContent='일람표에 추가';$('cancel').hidden=true}
+$('form').oninput=render;
+$('add').onclick=()=>{const x={v:read(),r:cur};if(edit==null)rows.push(x);else rows[edit]=x;done();table()};
+$('cancel').onclick=done;
+$('list').onclick=e=>{const{e:ed,d}=e.target.dataset;
+ if(d!=null){rows.splice(+d,1);done();table()}
+ if(ed!=null){edit=+ed;for(const[k,v]of Object.entries(rows[edit].v))$(k).value=v;$('add').textContent='수정 저장';$('cancel').hidden=false;render();scrollTo(0,0)}};
+$('csv').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv()],{type:'text/csv'}));a.download='valve_schedule.csv';a.click();$('msg').textContent='다운로드가 안 되면 CSV 복사를 사용하세요.'};
+$('copy').onclick=()=>navigator.clipboard.writeText(csv()).then(()=>$('msg').textContent='복사했습니다.',()=>$('msg').textContent='복사 권한이 없습니다. 파일을 브라우저에서 직접 여세요.');
+$('db').innerHTML='<tr><th>모델</th><th>등급</th><th>최고압력</th><th>온도</th><th>설정차압 MPa</th><th>호칭:Cv</th><th>verified</th><th>비고</th></tr>'+DB.map(d=>`<tr><td>${d.model}</td><td>${d.pn}</td><td>${d.pmax}</td><td>${d.tmax}</td><td>${d.lo}~${d.hi}</td><td>${Object.entries(d.cv).map(a=>a.join(':')).join(', ')}</td><td class="${d.verified?'ok':'warn'}">${d.verified}</td><td>${d.note}</td></tr>`).join('');
+render();table();
+</script>
+</body>
+</html>
